@@ -294,6 +294,26 @@ fn into_datetime_reads_bracketed_zones() -> Result {
     Ok(())
 }
 
+// The zone can also follow an RFC 2822 date, as nushell shows a date with a zone.
+#[rstest]
+#[case::zone("Fri, 18 Apr 2025 04:04:32 -0500 [America/Chicago]")]
+#[case::age("Fri, 18 Apr 2025 04:04:32 -0500 [America/Chicago] (2 years ago)")]
+fn into_datetime_reads_rfc2822_with_a_bracketed_zone(#[case] input: &str) -> Result {
+    test()
+        .run_with_data("into datetime | to nuon", input)
+        .expect_value_eq("2025-04-18T04:04:32-05:00[America/Chicago]")
+}
+
+#[rstest]
+#[case::offset_of_another_zone("Fri, 18 Apr 2025 04:04:32 -0700 [America/Chicago] (now)")]
+#[case::unknown_zone("Fri, 18 Apr 2025 04:04:32 -0500 [America/Nowhere] (now)")]
+#[case::text_after_the_zone("Fri, 18 Apr 2025 04:04:32 -0500 [America/Chicago] now")]
+fn into_datetime_rejects_rfc2822_with_a_wrong_zone(#[case] input: &str) -> Result {
+    test()
+        .run_with_data("into datetime", input)
+        .expect_error_code_eq("nu::shell::datetime_parse_error")
+}
+
 #[test]
 fn into_datetime_table_column() -> Result {
     let dt: String =

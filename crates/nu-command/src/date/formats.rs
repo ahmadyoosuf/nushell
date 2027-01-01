@@ -211,10 +211,13 @@ static ELAPSED: LazyLock<Regex> = LazyLock::new(|| {
 /// for `None`), and today's date taken in that zone. A string with an offset keeps it.
 pub(crate) fn parse_date_text(input: &str, zone: Option<&TimeZone>) -> Option<DateTime> {
     let input = input.trim();
-    if may_be_rfc2822(input)
-        && let Ok(zoned) = jiff::fmt::rfc2822::parse(input)
-    {
-        return Some(DateTime::from_zoned(&zoned));
+    if may_be_rfc2822(input) {
+        if let Ok(zoned) = jiff::fmt::rfc2822::parse(input) {
+            return Some(DateTime::from_zoned(&zoned));
+        }
+        if let Some(date) = parse_rfc2822_with_zone(input) {
+            return Some(date);
+        }
     }
     let (text, weekday) = normalize(input);
     if text.is_empty() {
@@ -335,6 +338,21 @@ fn may_be_rfc2822(input: &str) -> bool {
             .get(day)
             .is_some_and(u8::is_ascii_whitespace)
         && input.contains(':')
+}
+
+/// Reads a date with a time zone as nushell shows it, which the date keeps: RFC 2822, the zone's
+/// name in brackets and, optionally, a comment (`Fri, 18 Apr 2025 04:04:32 -0500
+/// [America/Chicago] (2 years ago)`). The offset must be the zone's at that time.
+fn parse_rfc2822_with_zone(input: &str) -> Option<DateTime> {
+    let (date, rest) = input.split_once('[')?;
+    let (zone, comment) = rest.split_once(']')?;
+    let comment = comment.trim_start();
+    if !comment.is_empty() && !(comment.starts_with('(') && comment.ends_with(')')) {
+        return None;
+    }
+    let date = DateTime::from_zoned(&jiff::fmt::rfc2822::parse(date.trim_end()).ok()?);
+    let zoned = date.with_time_zone(&nu_protocol::time_zone_named(zone)?);
+    (zoned.offset() == date.offset()).then_some(zoned)
 }
 
 /// A signed number, a decimal, or one or two digits stays a number, so `into datetime` can read
@@ -688,7 +706,8 @@ const STANDARD_FORMS: &[Form] = &[
         "standard",
         "RFC 2822",
         "Fri, 18 Apr 2025 16:04:32 +0530",
-        "Email and HTTP dates. GMT and US zone names such as PDT read as their offsets.",
+        "Email and HTTP dates. GMT and US zone names such as PDT read as their offsets. An IANA \
+         time zone in brackets can follow, as nushell shows a date with a time zone.",
     ),
     (
         "standard",

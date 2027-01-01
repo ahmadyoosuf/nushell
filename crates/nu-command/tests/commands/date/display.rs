@@ -84,3 +84,14 @@ fn to_text_rounds_dates_like_date_humanize() -> Result {
     assert!(text.ends_with(&format!("({age})")), "{text}");
     Ok(())
 }
+
+/// What a date shows on its own and in CSV reads back as the same date, with its time zone.
+#[rstest::rstest]
+#[case::interpolation("$'($in)'")]
+#[case::to_text("to text")]
+#[case::csv("[[d]; [$in]] | to csv | from csv | get d.0")]
+fn shown_date_with_a_zone_reads_back(#[case] code: &str) -> Result {
+    test()
+        .run(format!("{ZONED} | {code} | into datetime | to nuon"))
+        .expect_value_eq("2025-03-29T12:33:00-04:00[America/New_York]")
+}
