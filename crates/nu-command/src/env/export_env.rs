@@ -1,5 +1,7 @@
 use nu_engine::{command_prelude::*, get_eval_block, redirect_env};
 use nu_protocol::engine::{Closure, CommandType};
+#[cfg(feature = "os")]
+use nu_protocol::process::check_exit_status_future;
 
 #[derive(Clone)]
 pub struct ExportEnv;
@@ -49,8 +51,14 @@ impl Command for ExportEnv {
 
         let eval_block = get_eval_block(engine_state);
 
-        // Run the block (discard the result)
-        let _ = eval_block(engine_state, &mut callee_stack, block, input)?;
+        // Run the block (discard the result). Drain the output before waiting for the exit
+        // statuses, because an external that fills a pipe nobody reads never exits.
+        let output = eval_block(engine_state, &mut callee_stack, block, input)?;
+        output.body.drain()?;
+        #[cfg(feature = "os")]
+        if nu_experimental::PIPE_FAIL.get() {
+            check_exit_status_future(output.exit)?;
+        }
 
         // Merge the block's environment to the current stack
         redirect_env(engine_state, caller_stack, &callee_stack);

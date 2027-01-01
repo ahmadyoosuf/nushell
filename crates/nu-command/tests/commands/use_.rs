@@ -1,3 +1,4 @@
+use nu_experimental::PIPE_FAIL;
 use nu_test_support::prelude::*;
 use rstest::rstest;
 
@@ -399,6 +400,22 @@ fn report_errors_in_export_env() -> Result {
     let err = test().run(code).expect_shell_error()?;
     assert_contains("reported", err.to_string());
     Ok(())
+}
+
+// Every command that runs a module's `export-env` blocks reports a failure at the end of one.
+#[rstest]
+#[nu_test_support::test]
+#[exp(PIPE_FAIL)]
+#[deps(TESTBIN_FAIL, TESTBIN_RELAY)]
+fn report_failures_at_the_end_of_export_env(
+    #[values("use spam", "export use spam", "overlay use spam")] command: &str,
+    #[values("fail", "fail | relay", "[1] | each { fail }")] block: &str,
+) -> Result {
+    test()
+        .run(format!(
+            "module spam {{ export-env {{ {block} }} }}; {command}; 'continued'"
+        ))
+        .expect_error_code_eq("nu::shell::non_zero_exit_code")
 }
 
 #[test]

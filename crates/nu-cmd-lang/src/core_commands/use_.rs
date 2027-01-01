@@ -2,6 +2,8 @@ use nu_engine::{
     FileVarsGuard, command_prelude::*, find_in_dirs_env, get_dirs_var_from_call, get_eval_block,
     redirect_env,
 };
+#[cfg(feature = "os")]
+use nu_protocol::process::check_exit_status_future;
 use nu_protocol::{engine::CommandType, ir::ParserInfo, shell_error::generic::GenericError};
 use std::path::Path;
 
@@ -221,12 +223,19 @@ pub(super) fn eval_env_blocks(
     let eval_block = get_eval_block(engine_state);
     let mut input = Some(input);
     for block in blocks {
-        let _ = eval_block(
+        let output = eval_block(
             engine_state,
             &mut stack,
             block,
             input.take().unwrap_or_else(PipelineData::empty),
         )?;
+        // Drain the output before waiting for the exit statuses, because an external that fills a
+        // pipe nobody reads never exits.
+        output.body.drain()?;
+        #[cfg(feature = "os")]
+        if nu_experimental::PIPE_FAIL.get() {
+            check_exit_status_future(output.exit)?;
+        }
     }
     Ok(stack)
 }

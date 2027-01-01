@@ -43,6 +43,7 @@ mod every;
 mod exec;
 mod export;
 mod export_def;
+mod export_env;
 mod extern_;
 mod fill;
 mod find;
